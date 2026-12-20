@@ -2,6 +2,11 @@ import 'dotenv/config';
 import {pool} from './db.js';
 await pool.query(`CREATE TABLE IF NOT EXISTS store_config (id integer PRIMARY KEY DEFAULT 1 CHECK(id=1), data jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS products (id text PRIMARY KEY, name text NOT NULL, price numeric(12,2) NOT NULL CHECK(price>=0), sale numeric(5,2) NOT NULL DEFAULT 0 CHECK(sale BETWEEN 0 AND 100), stock integer NOT NULL DEFAULT 0 CHECK(stock>=0), category text NOT NULL DEFAULT '', description text NOT NULL DEFAULT '', image_url text NOT NULL DEFAULT '', featured boolean NOT NULL DEFAULT false, best_seller boolean NOT NULL DEFAULT false, is_new boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE store_config ADD COLUMN IF NOT EXISTS key text;
+ALTER TABLE store_config ALTER COLUMN key SET DEFAULT 'default';
+UPDATE store_config SET key='default' WHERE key IS NULL;
+ALTER TABLE store_config ALTER COLUMN key SET NOT NULL;
+ALTER TABLE store_config ADD COLUMN IF NOT EXISTS value jsonb NOT NULL DEFAULT '{}'::jsonb;
 CREATE TABLE IF NOT EXISTS uploaded_assets (id text PRIMARY KEY, mime_type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS products_active_category_idx ON products(active,category);
 CREATE TABLE IF NOT EXISTS customers (id bigserial PRIMARY KEY, name text NOT NULL, email text UNIQUE NOT NULL, phone text NOT NULL DEFAULT '', password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
@@ -15,5 +20,5 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_total numeric(12,2) NOT NUL
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders(customer_id,created_at DESC);
-INSERT INTO store_config(id,data) VALUES(1,'{}'::jsonb) ON CONFLICT DO NOTHING;`);
+INSERT INTO store_config(key,value,id,data) VALUES('default','{}'::jsonb,1,'{}'::jsonb) ON CONFLICT DO NOTHING;`);
 console.log('Database schema ready'); await pool.end();
