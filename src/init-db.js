@@ -15,5 +15,5 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_total numeric(12,2) NOT NUL
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders(customer_id,created_at DESC);
-INSERT INTO store_config(id,data) VALUES(1,'{}'::jsonb) ON CONFLICT(id) DO NOTHING;`);
+INSERT INTO store_config(id,data) VALUES(1,'{}'::jsonb) ON CONFLICT DO NOTHING;`);
 console.log('Database schema ready'); await pool.end();
