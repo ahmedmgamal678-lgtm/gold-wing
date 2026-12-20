@@ -553,7 +553,7 @@ if('IntersectionObserver'in window&&!reduceMotion){
   document.body.classList.add('motion-ready');
 }
 const VIEWS={home:vHome,shop:()=>{F.cat='';return vShop()},collections:vCols,about:vAbout,contact:vContact,cart:vCart,checkout:vCheckout};
-function route(keep){const hs=location.hash.slice(1)||'home',app=$('app');app.innerHTML='';if(!keep)F.q='';let n;
+function route(keep){const hs=location.hash.slice(1)||'home',app=$('app');app.innerHTML='';if(S.maintenance===true&&!adminReady){app.append(h('section',{c:'sec page'},sh('Store maintenance','MAINTENANCE'),h('p',{c:'sub'},S.maintenanceText||'The store is temporarily unavailable. Please check back soon.')));return}if(!keep)F.q='';let n;
 if(hs.startsWith('product-')&&P(hs.slice(8)))n=vProduct(P(hs.slice(8)));else if(hs.startsWith('cat-')&&C(hs.slice(4))){F.cat=hs.slice(4);n=vShop()}else n=(VIEWS[hs]||vHome)();
 app.append(...[].concat(n));if(!keep)scrollTo(0,0);if(io)app.querySelectorAll('.rv').forEach(e=>io.observe(e));initScrollMotion(app)}
 let motionFrame=0,lastScrollY=0;
