@@ -452,6 +452,32 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--g2);outline-offset:
   box-shadow: none !important;
 }
 
+
+/* Scroll motion enhancement: content stays visible until the observer is ready. */
+.rv{opacity:1;transform:none}
+body.motion-ready .rv{opacity:0;transform:translate3d(0,38px,0) scale(.985);transition:opacity .75s cubic-bezier(.2,.75,.2,1),transform .85s cubic-bezier(.2,.75,.2,1);transition-delay:var(--rv-delay,0ms);will-change:opacity,transform}
+body.motion-ready .rv.in{opacity:1;transform:translate3d(0,0,0) scale(1)}
+body.motion-ready .rv.out-up{transform:translate3d(0,-24px,0) scale(.985)}
+body.motion-ready .card.in:hover{transform:translateY(-6px)}
+body.motion-ready .grid .card{--rv-delay:calc(var(--stagger,0)*75ms)}
+nav{transition:background .35s ease,backdrop-filter .35s ease,box-shadow .35s ease,transform .45s cubic-bezier(.2,.75,.2,1);will-change:transform}
+nav.scrolled{background:rgba(5,5,5,.78);backdrop-filter:blur(14px) saturate(125%);box-shadow:0 8px 30px #0005;border-bottom:1px solid #d4af3726}
+nav.nav-hidden{transform:translateY(calc(-100% - env(safe-area-inset-top,0px)))}
+.hero2{isolation:isolate;overflow:clip}
+.hero2 .hbg2{transform:translate3d(0,var(--hero-shift,0px),0) scale(var(--hero-scale,1.06));will-change:transform}
+.hero2 .hcopy{transform:translate3d(0,var(--copy-shift,0px),0);will-change:transform}
+.hero2 .hstage{transform:translate3d(0,var(--stage-shift,0px),0);will-change:transform}
+.hero2 .hcopy>*{transition:opacity .4s ease,transform .6s cubic-bezier(.2,.75,.2,1)}
+.im img,.about .im img{transform:translate3d(0,var(--image-shift,0px),0) scale(1.045);will-change:transform}
+.card .im{overflow:hidden}
+.card .im img{transition:transform .8s cubic-bezier(.2,.75,.2,1),filter .8s ease}
+.card.in .im img{transform:translate3d(0,var(--image-shift,0px),0) scale(1.025)}
+.card:hover .im img{transform:scale(1.07)}
+.about .im{overflow:hidden}
+footer .fg>div,footer .cr{transition:transform .7s cubic-bezier(.2,.75,.2,1),opacity .7s ease}
+@media(max-width:800px){body.motion-ready .rv{transform:translate3d(0,22px,0) scale(.99)}nav{backdrop-filter:blur(8px)}}
+@media(prefers-reduced-motion:reduce){body.motion-ready .rv{opacity:1!important;transform:none!important;transition:none!important}nav,nav.scrolled,nav.nav-hidden,.hero2 .hbg2,.hero2 .hcopy,.hero2 .hstage,.im img,.about .im img,footer .fg>div,footer .cr{transform:none!important;transition:none!important;will-change:auto!important}}
+
 </style>
 </head>
 <body>
@@ -516,16 +542,45 @@ return h('section',{c:'sec page'},sh('Shopping Cart','CART'),cart.length?h('div'
 function vCheckout(){if(!cart.length)return vCart();const f={};const i=(k,ph,tx)=>(f[k]=h(tx?'textarea':'input',{placeholder:ph,rows:tx?2:null}));
 return h('section',{c:'sec page'},sh('Checkout','CHECKOUT'),h('div',{c:'two'},h('div',{c:'frm'},i('n','Full name'),h('div',{c:'row'},i('p','Phone / WhatsApp'),i('e','Email (optional)')),h('div',{c:'row'},i('c','Country'),i('t','City')),i('a','Full address',1),h('p',{c:'note'},'Payment: cash on delivery. Shipping cost is confirmed with you on WhatsApp before dispatch.')),h('div',{c:'box'},cart.map(c=>{const p=P(c.id);return h('div',{c:'r'},h('span',{},p.name+' × '+c.q),h('span',{},m(pp(p)*c.q)))}),cp?h('div',{c:'r'},h('span',{},'Discount'),h('span',{},'−'+m(disc()))):'',h('div',{c:'r t'},h('span',{},'Total'),h('span',{},m(sub()-disc()))),h('button',{c:'btn f',style:'width:100%;margin:16px 0 0',onclick:()=>{const v=k=>f[k].value.trim();if(!v('n')||!v('p')||!v('c')||!v('a')){toast('Please fill in name, phone, country and address');return}if(!S.wa){toast('Store WhatsApp number is not set yet');return}const waTab=window.open('about:blank','_blank');
 (async()=>{try{const order=await api('/api/orders',{method:'POST',body:JSON.stringify({name:v('n'),phone:v('p'),email:v('e'),country:v('c'),city:v('t'),address:v('a'),couponCode:cp?S.coupon.code:'',currency:S.cur,items:cart.map(c=>({id:c.id,q:c.q}))})});const text='Order '+order.orderId+'\nTotal (excl. shipping): '+m(order.total)+'\nName: '+v('n')+'\nPhone: '+v('p')+'\nAddress: '+v('a')+', '+v('t')+', '+v('c')+'\nPayment: cash on delivery';if(waTab)waTab.location.href=wa(text);else location.href=wa(text);cart=[];cp=false;sv();upd();$('app').innerHTML='';$('app').append(h('section',{c:'sec page'},sh('Thank You','ORDER'),h('p',{c:'sub'},'Your order '+order.orderId+' has been saved. Send the WhatsApp message to confirm delivery details.'),h('a',{c:'btn f',href:'#shop'},'CONTINUE SHOPPING')))}catch(e){if(waTab)waTab.close();toast(e.message)}})()}},'PLACE ORDER VIA WHATSAPP'))))}
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in')}),{threshold:.1});
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let io=null;
+if('IntersectionObserver'in window&&!reduceMotion){
+  io=new IntersectionObserver(es=>es.forEach(e=>{
+    const el=e.target;
+    if(e.isIntersecting){el.classList.add('in');el.classList.remove('out-up')}
+    else{el.classList.remove('in');if(e.boundingClientRect.top<0)el.classList.add('out-up');else el.classList.remove('out-up')}
+  }),{threshold:.08,rootMargin:'0px 0px -5% 0px'});
+  document.body.classList.add('motion-ready');
+}
 const VIEWS={home:vHome,shop:()=>{F.cat='';return vShop()},collections:vCols,about:vAbout,contact:vContact,cart:vCart,checkout:vCheckout};
 function route(keep){const hs=location.hash.slice(1)||'home',app=$('app');app.innerHTML='';if(!keep)F.q='';let n;
 if(hs.startsWith('product-')&&P(hs.slice(8)))n=vProduct(P(hs.slice(8)));else if(hs.startsWith('cat-')&&C(hs.slice(4))){F.cat=hs.slice(4);n=vShop()}else n=(VIEWS[hs]||vHome)();
-app.append(...[].concat(n));if(!keep)scrollTo(0,0);app.querySelectorAll('.rv').forEach(e=>io.observe(e))}
+app.append(...[].concat(n));if(!keep)scrollTo(0,0);if(io)app.querySelectorAll('.rv').forEach(e=>io.observe(e));initScrollMotion(app)}
+let motionFrame=0,lastScrollY=0;
+function initScrollMotion(root){
+  const hero=root.querySelector('.hero2');
+  if(hero){hero.querySelectorAll('.hcopy>*').forEach((el,i)=>{el.classList.add('rv');el.style.setProperty('--rv-delay',Math.min(i*70,350)+'ms');if(io)io.observe(el)});}
+  root.querySelectorAll('.grid').forEach(g=>g.querySelectorAll('.card').forEach((c,i)=>c.style.setProperty('--stagger',Math.min(i,7))));
+  root.querySelectorAll('.about .im').forEach(el=>el.classList.add('rv'));
+  const foot=$('foot');if(foot){foot.classList.add('rv');foot.querySelectorAll('.fg>div,.cr').forEach((el,i)=>{el.classList.add('rv');el.style.setProperty('--rv-delay',i*90+'ms')});if(io)foot.querySelectorAll('.rv').forEach(el=>io.observe(el))}
+  if(io)root.querySelectorAll('.rv:not(.in)').forEach(el=>io.observe(el));
+  requestScrollMotion();
+}
+function requestScrollMotion(){if(motionFrame)return;motionFrame=requestAnimationFrame(updateScrollMotion)}
+function updateScrollMotion(){
+  motionFrame=0;const y=window.scrollY||0,nav=document.querySelector('nav');
+  if(nav){nav.classList.toggle('scrolled',y>24);const delta=y-lastScrollY;if(y<80||delta< -3)nav.classList.remove('nav-hidden');else if(delta>5)nav.classList.add('nav-hidden')}
+  lastScrollY=y;
+  if(reduceMotion)return;
+  const hero=document.querySelector('.hero2');if(hero){const r=hero.getBoundingClientRect(),progress=Math.max(0,Math.min(1,-r.top/Math.max(1,r.height)));hero.style.setProperty('--hero-shift',(progress*72).toFixed(1)+'px');hero.style.setProperty('--hero-scale',(1.06-progress*.045).toFixed(3));hero.style.setProperty('--copy-shift',(progress*-24).toFixed(1)+'px');hero.style.setProperty('--stage-shift',(progress*18).toFixed(1)+'px')}
+  document.querySelectorAll('.card.in .im img,.about .im.in img').forEach(img=>{const r=img.parentElement.getBoundingClientRect();if(r.bottom>-40&&r.top<innerHeight+40)img.style.setProperty('--image-shift',((r.top-innerHeight*.5)*-.035).toFixed(1)+'px')});
+}
 function head(){$('brand').textContent=S.brand;document.title=S.brand+' | Honda Gold Wing Accessories & Parts';const f=$('foot');f.innerHTML='';f.append(h('div',{c:'fg'},h('div',{},h('b',{c:'fb'},S.brand),h('p',{},S.tag)),h('div',{},h('b',{},'Shop'),S.cats.slice(0,6).map(c=>h('a',{href:'#cat-'+c.id},c.name))),h('div',{},h('b',{},'Company'),h('a',{href:'#about'},'About Us'),h('a',{href:'#contact'},'Contact'),h('a',{href:'#collections'},'Collections'),h('a',{href:'#cart'},'Cart')),h('div',{},h('b',{},'Support'),h('p',{},S.wa?'WhatsApp +'+String(S.wa).replace(/\D/g,''):'Contact us'),h('p',{},'Cash on delivery'))),h('p',{c:'cr'},S.txt.foot));upd();accMenu()}
 const draw=()=>{head();route(1)};
 addEventListener('hashchange',()=>route());
 addEventListener('pointermove',e=>{const d=document.documentElement.style;d.setProperty('--mx',e.clientX+'px');d.setProperty('--my',e.clientY+'px')},{passive:true});
-addEventListener('scroll',()=>{const w=document.querySelector('.engwrap');if(!w)return;const r=w.getBoundingClientRect(),p=Math.min(1,Math.max(0,-r.top/(r.height-innerHeight)));w.style.setProperty('--p',p.toFixed(3));w.querySelectorAll('.parts li').forEach((l,i)=>l.classList.toggle('on',p>.02&&i===Math.min(5,Math.floor(p*6))))},{passive:true});
+addEventListener('scroll',()=>{requestScrollMotion();const w=document.querySelector('.engwrap');if(!w)return;const r=w.getBoundingClientRect(),p=Math.min(1,Math.max(0,-r.top/(r.height-innerHeight)));w.style.setProperty('--p',p.toFixed(3));w.querySelectorAll('.parts li').forEach((l,i)=>l.classList.toggle('on',p>.02&&i===Math.min(5,Math.floor(p*6))))},{passive:true});
+addEventListener('resize',requestScrollMotion,{passive:true});
 // ---- account: UI-ready layer. Replace Auth with a real provider (Supabase/Firebase/Auth0) later ----
 let currentUser=null;
 const Auth={user:()=>currentUser,signIn:async(email,password)=>{const d=await api('/api/account/login',{method:'POST',body:JSON.stringify({email,password})});currentUser=d.user;return currentUser},signUp:async d=>{const r=await api('/api/account/signup',{method:'POST',body:JSON.stringify(d)});currentUser=r.user;return currentUser},update:async d=>{const r=await api('/api/account/profile',{method:'PATCH',body:JSON.stringify(d)});currentUser=r.user;return currentUser},signOut:async()=>{await api('/api/account/logout',{method:'POST'});currentUser=null},orders:async()=>api('/api/account/orders',{method:'GET',headers:{}})};
