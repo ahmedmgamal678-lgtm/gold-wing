@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import session from 'express-session';
 import {createClient} from 'redis';
-import {RedisStore} from 'connect-redis';
+import RedisStore from 'connect-redis';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'node:path';
