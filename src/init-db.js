@@ -7,6 +7,12 @@ CREATE INDEX IF NOT EXISTS products_active_category_idx ON products(active,categ
 CREATE TABLE IF NOT EXISTS customers (id bigserial PRIMARY KEY, name text NOT NULL, email text UNIQUE NOT NULL, phone text NOT NULL DEFAULT '', password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS orders (id bigserial PRIMARY KEY, public_id text UNIQUE NOT NULL, customer_id bigint REFERENCES customers(id) ON DELETE SET NULL, customer_name text NOT NULL, phone text NOT NULL, email text NOT NULL DEFAULT '', country text NOT NULL, city text NOT NULL DEFAULT '', address text NOT NULL, items jsonb NOT NULL, subtotal numeric(12,2) NOT NULL, discount numeric(12,2) NOT NULL DEFAULT 0, total numeric(12,2) NOT NULL, currency text NOT NULL DEFAULT '$', status text NOT NULL DEFAULT 'new', created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id bigint REFERENCES customers(id) ON DELETE SET NULL;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS sku text;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_total numeric(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders(customer_id,created_at DESC);
 INSERT INTO store_config(id,data) VALUES(1,'{}'::jsonb) ON CONFLICT(id) DO NOTHING;`);
