@@ -18,7 +18,8 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 const app=express(); const port=Number(process.env.PORT||3000);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 if(!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length<32) throw new Error('SESSION_SECRET must be at least 32 characters');
-if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
+// Vercel runs this app behind a trusted reverse proxy; express-rate-limit needs the proxy IP.
+app.set('trust proxy',1);
 const redis=createClient({url:process.env.REDIS_URL||'redis://127.0.0.1:6379',socket:{reconnectStrategy:retries=>Math.min(retries*250,3000)}});
 redis.on('error',e=>console.error('Redis error:',e.message));
 await redis.connect();
