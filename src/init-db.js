@@ -24,4 +24,12 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders(customer_id,created_at DESC);
 INSERT INTO store_config(key,value,id,data) VALUES('default','{}'::jsonb,1,'{}'::jsonb) ON CONFLICT DO NOTHING;`);
+await pool.query(`
+CREATE TABLE IF NOT EXISTS page_views (id bigserial PRIMARY KEY, visitor_id text NOT NULL, path text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS page_views_created_idx ON page_views(created_at DESC);
+CREATE INDEX IF NOT EXISTS page_views_visitor_idx ON page_views(visitor_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS customer_messages (id bigserial PRIMARY KEY, name text NOT NULL, email text NOT NULL DEFAULT '', message text NOT NULL, status text NOT NULL DEFAULT 'new' CHECK(status IN ('new','read','replied','closed')), created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS admin_employees (id bigserial PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, password_hash text NOT NULL, permissions jsonb NOT NULL DEFAULT '[]'::jsonb, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS customer_messages_created_idx ON customer_messages(created_at DESC);
+`);
 console.log('Database schema ready'); await pool.end();
