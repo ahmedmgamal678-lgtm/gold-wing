@@ -57,7 +57,7 @@ const admin=async(req,res,next)=>{
  if(permission===true||permission&&user.permissions.includes(permission))return next();
  return res.status(403).json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء'});
 };
-const ownerOnly=(req,res,next)=>req.session?.admin?.role==='owner'?next():res.status(403).json({error:'هذه العملية متاحة لمالك المتجر فقط'});
+const ownerOnly=(req,res,next)=>req.session?.admin&&(req.session.admin.role==='owner'||(!req.session.admin.role&&!req.session.admin.id))?next():res.status(403).json({error:'هذه العملية متاحة لمالك المتجر فقط'});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype))});
 let uploadedAssetsReady;
 const ensureUploadedAssets=()=>{if(!uploadedAssetsReady)uploadedAssetsReady=pool.query('CREATE TABLE IF NOT EXISTS uploaded_assets (id text PRIMARY KEY, mime_type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())').catch(e=>{uploadedAssetsReady=null;throw e});return uploadedAssetsReady};
