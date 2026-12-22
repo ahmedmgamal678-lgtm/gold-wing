@@ -32,21 +32,87 @@ const limiter=rateLimit({store:rlStore('gw:rl:api:'),windowMs:60_000,limit:120,s
 app.use('/api/',limiter);
 const adminLimiter=rateLimit({store:rlStore('gw:rl:admin:'),windowMs:15*60_000,limit:10,standardHeaders:'draft-7',legacyHeaders:false});
 const accountLimiter=rateLimit({store:rlStore('gw:rl:account:'),windowMs:15*60_000,limit:12,standardHeaders:'draft-7',legacyHeaders:false});
-const admin=(req,res,next)=>req.session?.admin?next():res.status(401).json({error:'Authentication required'});
+const employeePermissions=['products','orders','customers','inventory','analytics','messages'];
+const employeePermission=(req)=>{
+ const p=req.path;
+ if(p==='/api/admin/session'||p==='/api/admin/logout')return true;
+ if(p==='/api/admin/orders'||p.startsWith('/api/admin/orders/'))return 'orders';
+ if(p==='/api/admin/customers'||p.startsWith('/api/admin/customers/'))return 'customers';
+ if(p.startsWith('/api/admin/products/')&&p.endsWith('/inventory'))return 'inventory';
+ if(p.startsWith('/api/admin/products/'))return 'products';
+ if(p==='/api/admin/analytics')return 'analytics';
+ if(p==='/api/admin/messages'||p.startsWith('/api/admin/messages/'))return 'messages';
+ if(p==='/api/admin/upload')return 'products';
+ return null;
+};
+const admin=(req,res,next)=>{
+ const user=req.session?.admin;
+ if(!user)return res.status(401).json({error:'Authentication required'});
+ if(user.role==='owner')return next();
+ const permission=employeePermission(req);
+ if(permission===true||permission&&Array.isArray(user.permissions)&&user.permissions.includes(permission))return next();
+ return res.status(403).json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء'});
+};
+const ownerOnly=(req,res,next)=>req.session?.admin?.role==='owner'?next():res.status(403).json({error:'هذه العملية متاحة لمالك المتجر فقط'});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype))});
 let uploadedAssetsReady;
 const ensureUploadedAssets=()=>{if(!uploadedAssetsReady)uploadedAssetsReady=pool.query('CREATE TABLE IF NOT EXISTS uploaded_assets (id text PRIMARY KEY, mime_type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())').catch(e=>{uploadedAssetsReady=null;throw e});return uploadedAssetsReady};
 const invalidate=async()=>{await redis.del('gw:public-store:v1')};
 app.get('/api/health',async(req,res)=>{try{const db=await pool.query('SELECT 1');const r=await redis.ping();res.json({ok:true,postgres:!!db.rowCount,redis:r==='PONG'})}catch(e){res.status(503).json({ok:false})}});
 app.get('/api/store',async(req,res)=>{try{const cached=await redis.get('gw:public-store:v1');if(cached)return res.json(JSON.parse(cached));const [cfg,products]=await Promise.all([pool.query('SELECT data FROM store_config WHERE id=1'),pool.query('SELECT id,name,price,sale,stock,category AS cat,description AS desc,image_url AS img,images,sku,featured AS f,best_seller AS b,is_new AS n FROM products WHERE active=true ORDER BY updated_at DESC')]);const data={...(cfg.rows[0]?.data||{}),productsManaged:!!cfg.rows[0]?.data?.productsManaged,products:products.rows};await redis.set('gw:public-store:v1',JSON.stringify(data),{EX:30});res.set('Cache-Control','public, max-age=15, stale-while-revalidate=30').json(data)}catch(e){console.error(e);res.status(503).json({error:'Store temporarily unavailable'})}});
-app.post('/api/admin/login',adminLimiter,async(req,res)=>{const {email,password}=req.body||{};const expectedEmail=process.env.ADMIN_EMAIL||'',hash=process.env.ADMIN_PASSWORD_HASH||'',plainPassword=process.env.ADMIN_PASSWORD||'';if(!expectedEmail||(!plainPassword&&!hash)||typeof email!=='string'||typeof password!=='string')return res.status(401).json({error:'Invalid credentials'});const a=Buffer.from(email.toLowerCase()),b=Buffer.from(expectedEmail.toLowerCase());const emailOk=a.length===b.length&&timingSafeEqual(a,b);const passwordOk=plainPassword?(()=>{const x=Buffer.from(password),y=Buffer.from(plainPassword);return x.length===y.length&&timingSafeEqual(x,y)})():await bcrypt.compare(password,hash);if(!emailOk||!passwordOk)return res.status(401).json({error:'Invalid credentials'});const customer=req.session.customer;req.session.regenerate(err=>{if(err)return res.status(500).json({error:'Could not start session'});if(customer)req.session.customer=customer;req.session.admin={email:expectedEmail};req.session.save(e=>e?res.status(500).json({error:'Could not save session'}):res.json({ok:true}))})});
+app.post('/api/admin/login',adminLimiter,async(req,res)=>{
+ const {email,password}=req.body||{};
+ if(typeof email!=='string'||typeof password!=='string'||email.length>160||password.length>128)return res.status(401).json({error:'Invalid credentials'});
+ const normalized=email.trim().toLowerCase(),expectedEmail=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),hash=process.env.ADMIN_PASSWORD_HASH||'',plainPassword=process.env.ADMIN_PASSWORD||'';
+ let identity=null;
+ if(expectedEmail&&normalized===expectedEmail&&(plainPassword||hash)){
+  const passwordOk=plainPassword?(()=>{const x=Buffer.from(password),y=Buffer.from(plainPassword);return x.length===y.length&&timingSafeEqual(x,y)})():await bcrypt.compare(password,hash);
+  if(passwordOk)identity={email:process.env.ADMIN_EMAIL,role:'owner',permissions:['*']};
+ }
+ if(!identity){
+  const result=await pool.query('SELECT id,name,email,password_hash,permissions FROM admin_employees WHERE lower(email)=$1 AND is_active=true LIMIT 1',[normalized]);
+  if(result.rowCount&&await bcrypt.compare(password,result.rows[0].password_hash)){
+   const employee=result.rows[0];
+   identity={id:employee.id,name:employee.name,email:employee.email,role:'employee',permissions:Array.isArray(employee.permissions)?employee.permissions:[]};
+  }
+ }
+ if(!identity)return res.status(401).json({error:'Invalid credentials'});
+ const customer=req.session.customer;
+ req.session.regenerate(err=>{
+  if(err)return res.status(500).json({error:'Could not start session'});
+  if(customer)req.session.customer=customer;
+  req.session.admin=identity;
+  req.session.save(e=>e?res.status(500).json({error:'Could not save session'}):res.json({ok:true}));
+ });
+});
+app.get('/api/admin/employees',admin,ownerOnly,async(req,res)=>{
+ const r=await pool.query('SELECT id,name,email,permissions,is_active,created_at FROM admin_employees ORDER BY created_at DESC');
+ res.json(r.rows);
+});
+app.post('/api/admin/employees',admin,ownerOnly,async(req,res)=>{
+ const name=String(req.body?.name||'').trim(),email=String(req.body?.email||'').trim().toLowerCase(),password=String(req.body?.password||'');
+ const permissions=Array.isArray(req.body?.permissions)?[...new Set(req.body.permissions.filter(x=>employeePermissions.includes(x)))]:[];
+ if(name.length<2||name.length>100||!/^\S+@\S+\.\S+$/.test(email)||email.length>160||password.length<10||password.length>128||!permissions.length)return res.status(400).json({error:'أدخل اسمًا وبريدًا صحيحًا وكلمة مرور 10 أحرف على الأقل وحدد صلاحية واحدة'});
+ const passwordHash=await bcrypt.hash(password,12);
+ try{
+  const r=await pool.query('INSERT INTO admin_employees(name,email,password_hash,permissions) VALUES($1,$2,$3,$4::jsonb) RETURNING id,name,email,permissions,is_active,created_at',[name,email,passwordHash,JSON.stringify(permissions)]);
+  res.status(201).json(r.rows[0]);
+ }catch(e){if(e.code==='23505')return res.status(409).json({error:'هذا البريد مسجل بالفعل'});throw e}
+});
+app.patch('/api/admin/employees/:id',admin,ownerOnly,async(req,res)=>{
+ const id=Number(req.params.id),active=req.body?.is_active,permissions=req.body?.permissions;
+ if(!Number.isSafeInteger(id)||id<1||typeof active!=='boolean'||!Array.isArray(permissions)||permissions.some(x=>!employeePermissions.includes(x)))return res.status(400).json({error:'بيانات الموظف غير صحيحة'});
+ const r=await pool.query('UPDATE admin_employees SET is_active=$1,permissions=$2::jsonb,updated_at=now() WHERE id=$3 RETURNING id,name,email,permissions,is_active,created_at',[active,JSON.stringify([...new Set(permissions)]),id]);
+ if(!r.rowCount)return res.status(404).json({error:'الموظف غير موجود'});
+ res.json(r.rows[0]);
+});
 app.post('/api/account/signup',accountLimiter,async(req,res)=>{const {name,email,phone,password}=req.body||{};const address=String(req.body?.address||'').trim();const rawLocation=req.body?.location;const location=rawLocation&&Number.isFinite(Number(rawLocation.latitude))&&Number.isFinite(Number(rawLocation.longitude))&&Math.abs(Number(rawLocation.latitude))<=90&&Math.abs(Number(rawLocation.longitude))<=180?{latitude:Number(rawLocation.latitude),longitude:Number(rawLocation.longitude),accuracy:Number.isFinite(Number(rawLocation.accuracy))?Math.max(0,Number(rawLocation.accuracy)):null}:null;if(rawLocation&&!location)return res.status(400).json({error:'Invalid location coordinates'});if(typeof name!=='string'||name.trim().length<2||name.length>120||typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||email.length>160||typeof password!=='string'||password.length<10||password.length>200||address.length>1000)return res.status(400).json({error:'Enter valid account details and a delivery address under 1000 characters'});try{const hash=await bcrypt.hash(password,12);const r=await pool.query('INSERT INTO customers(name,email,phone,password_hash,address,location) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING id,name,email,phone,address,location',[name.trim(),email.trim().toLowerCase(),String(phone||'').slice(0,40),hash,address,JSON.stringify(location)]);const user=r.rows[0],adminSession=req.session.admin;req.session.regenerate(err=>{if(err)return res.status(500).json({error:'Could not start session'});if(adminSession)req.session.admin=adminSession;req.session.customer=user;req.session.save(e=>e?res.status(500).json({error:'Could not save session'}):res.status(201).json({ok:true,user}))})}catch(e){res.status(409).json({error:'An account with this email may already exist'})}});
 app.post('/api/account/login',accountLimiter,async(req,res)=>{const {email,password}=req.body||{};if(typeof email!=='string'||typeof password!=='string')return res.status(400).json({error:'Enter email and password'});const r=await pool.query('SELECT id,name,email,phone,address,location,password_hash,is_active FROM customers WHERE email=$1',[email.trim().toLowerCase()]);if(!r.rowCount||r.rows[0].is_active===false||!await bcrypt.compare(password,r.rows[0].password_hash))return res.status(401).json({error:'Email or password is incorrect'});const u=r.rows[0],adminSession=req.session.admin;delete u.password_hash;req.session.regenerate(err=>{if(err)return res.status(500).json({error:'Could not start session'});if(adminSession)req.session.admin=adminSession;req.session.customer=u;req.session.save(e=>e?res.status(500).json({error:'Could not save session'}):res.json({ok:true,user:u}))})});
 app.get('/api/account/session',(req,res)=>req.session?.customer?res.json({ok:true,user:req.session.customer}):res.status(401).json({error:'Sign in required'}));
 app.patch('/api/account/profile',async(req,res)=>{if(!req.session?.customer)return res.status(401).json({error:'Sign in required'});const {name,phone}=req.body||{};const address=String(req.body?.address||'').trim();const rawLocation=req.body?.location;const location=rawLocation&&Number.isFinite(Number(rawLocation.latitude))&&Number.isFinite(Number(rawLocation.longitude))&&Math.abs(Number(rawLocation.latitude))<=90&&Math.abs(Number(rawLocation.longitude))<=180?{latitude:Number(rawLocation.latitude),longitude:Number(rawLocation.longitude),accuracy:Number.isFinite(Number(rawLocation.accuracy))?Math.max(0,Number(rawLocation.accuracy)):null}:null;if(rawLocation&&!location)return res.status(400).json({error:'Invalid location coordinates'});if(typeof name!=='string'||name.trim().length<2||name.length>120||address.length>1000)return res.status(400).json({error:'Enter valid profile details'});const r=await pool.query('UPDATE customers SET name=$1,phone=$2,address=$3,location=$4::jsonb,updated_at=now() WHERE id=$5 RETURNING id,name,email,phone,address,location',[name.trim(),String(phone||'').slice(0,40),address,JSON.stringify(location),req.session.customer.id]);req.session.customer=r.rows[0];res.json({ok:true,user:r.rows[0]})});
 app.post('/api/account/logout',(req,res)=>{if(!req.session)return res.json({ok:true});delete req.session.customer;req.session.save(()=>res.json({ok:true}))});
 app.get('/api/account/orders',async(req,res)=>{if(!req.session?.customer)return res.status(401).json({error:'Sign in required'});const r=await pool.query('SELECT public_id AS id,created_at AS date,items,subtotal,discount,shipping_total,total,currency,status,notes FROM orders WHERE customer_id=$1 ORDER BY created_at DESC LIMIT 100',[req.session.customer.id]);res.json(r.rows)});
-app.get('/api/admin/session',admin,(req,res)=>res.json({ok:true,email:req.session.admin.email}));
+app.get('/api/admin/session',admin,(req,res)=>res.json({ok:true,email:req.session.admin.email,name:req.session.admin.name||'',role:req.session.admin.role||'owner',permissions:req.session.admin.permissions||['*']}));
 app.post('/api/admin/logout',admin,(req,res)=>{delete req.session.admin;req.session.save(()=>res.json({ok:true}))});
 app.post('/api/admin/upload',admin,upload.single('image'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'Choose a JPG, PNG, WEBP or GIF image under 5 MB'});const b=req.file.buffer.subarray(0,12);const valid=req.file.mimetype==='image/jpeg'?b[0]===0xff&&b[1]===0xd8&&b[2]===0xff:req.file.mimetype==='image/png'?b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):req.file.mimetype==='image/gif'?b.subarray(0,3).toString()==='GIF':req.file.mimetype==='image/webp'?b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP':false;if(!valid)return res.status(400).json({error:'The uploaded file does not match its image type'});await ensureUploadedAssets();const id=randomUUID();await pool.query('INSERT INTO uploaded_assets(id,mime_type,data) VALUES($1,$2,$3)',[id,req.file.mimetype,req.file.buffer]);res.status(201).json({ok:true,url:'/uploads/'+id})});
 app.put('/api/admin/publish',admin,async(req,res)=>{const settings=req.body?.settings,products=req.body?.products;if(!settings||typeof settings!=='object'||Array.isArray(settings)||JSON.stringify(settings).length>200000||!Array.isArray(products)||products.length>500)return res.status(400).json({error:'Invalid store publish data'});const seen=new Set();for(const p of products){const id=String(p?.id||''),price=Number(p?.price),sale=Number(p?.sale||0),stock=Number(p?.stock);if(!id||id.length>100||seen.has(id)||typeof p?.name!=='string'||!p.name.trim()||p.name.length>180||!Number.isFinite(price)||price<0||!Number.isFinite(sale)||sale<0||sale>100||!Number.isInteger(stock)||stock<0||stock>1000000)return res.status(400).json({error:'One or more products contain invalid data'});seen.add(id)}const cx=await pool.connect();try{await cx.query('BEGIN');const data={...settings,productsManaged:true};await cx.query('UPDATE store_config SET data=$1::jsonb,updated_at=now() WHERE id=1',[JSON.stringify(data)]);if(seen.size)await cx.query('UPDATE products SET active=false,updated_at=now() WHERE NOT (id=ANY($1::text[]))',[...seen]);else await cx.query('UPDATE products SET active=false,updated_at=now() WHERE active=true');for(const p of products){await cx.query(`INSERT INTO products(id,name,price,sale,stock,category,description,image_url,images,sku,featured,best_seller,is_new,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,true) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,price=EXCLUDED.price,sale=EXCLUDED.sale,stock=EXCLUDED.stock,category=EXCLUDED.category,description=EXCLUDED.description,image_url=EXCLUDED.image_url,images=EXCLUDED.images,sku=EXCLUDED.sku,featured=EXCLUDED.featured,best_seller=EXCLUDED.best_seller,is_new=EXCLUDED.is_new,active=true,updated_at=now()`,[String(p.id),p.name.trim(),Number(p.price),Number(p.sale||0),Number(p.stock),String(p.cat||'').slice(0,100),String(p.desc||'').slice(0,4000),String(p.img||'').slice(0,1000),JSON.stringify(Array.isArray(p.images)?p.images.slice(0,4).map(x=>String(x).slice(0,1000)):[]),String(p.sku||'').slice(0,100)||null,!!p.f,!!p.b,!!p.n])}await cx.query('COMMIT');await invalidate();res.json({ok:true,products:products.length})}catch(e){await cx.query('ROLLBACK');console.error(e);res.status(500).json({error:'Could not publish store changes'})}finally{cx.release()}});
