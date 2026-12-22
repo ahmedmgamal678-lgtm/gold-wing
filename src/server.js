@@ -45,12 +45,16 @@ const employeePermission=(req)=>{
  if(p==='/api/admin/upload')return 'products';
  return null;
 };
-const admin=(req,res,next)=>{
+const admin=async(req,res,next)=>{
  const user=req.session?.admin;
  if(!user)return res.status(401).json({error:'Authentication required'});
- if(user.role==='owner')return next();
+ if(user.role==='owner'||(!user.role&&!user.id))return next();
+ if(user.role!=='employee'||!user.id)return res.status(401).json({error:'Authentication required'});
+ const result=await pool.query('SELECT permissions FROM admin_employees WHERE id=$1 AND is_active=true',[user.id]);
+ if(!result.rowCount){delete req.session.admin;return res.status(401).json({error:'تم إيقاف حساب الموظف'});}
+ user.permissions=Array.isArray(result.rows[0].permissions)?result.rows[0].permissions:[];
  const permission=employeePermission(req);
- if(permission===true||permission&&Array.isArray(user.permissions)&&user.permissions.includes(permission))return next();
+ if(permission===true||permission&&user.permissions.includes(permission))return next();
  return res.status(403).json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء'});
 };
 const ownerOnly=(req,res,next)=>req.session?.admin?.role==='owner'?next():res.status(403).json({error:'هذه العملية متاحة لمالك المتجر فقط'});
