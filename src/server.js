@@ -17,9 +17,10 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 
 const app=express(); const port=Number(process.env.PORT||3000);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-if(!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length<32) throw new Error('SESSION_SECRET must be at least 32 characters');
-if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
 const testMode=process.env.DRAFT_DRIVE_TEST_MODE==='1';
+const sessionSecret=process.env.SESSION_SECRET||(testMode?'draft-drive-preview-only-session-secret-8f2d6a4c9b1e7f3a5d0c8b2e6a1f4d7c':'');
+if(!sessionSecret || sessionSecret.length<32) throw new Error('SESSION_SECRET must be at least 32 characters');
+if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
 const memoryCache=new Map();
 let redis=null;
 if(!testMode){redis=createClient({url:process.env.REDIS_URL||'redis://127.0.0.1:6379',socket:{reconnectStrategy:retries=>Math.min(retries*250,3000)}});redis.on('error',e=>console.error('Redis error:',e.message));await redis.connect();}
@@ -27,7 +28,7 @@ app.disable('x-powered-by'); app.use(helmet({contentSecurityPolicy:false}));
 app.use(cors({origin:process.env.PUBLIC_ORIGIN||false,credentials:true}));
 app.use('/api', (req,res,next)=>{if(['POST','PUT','PATCH','DELETE'].includes(req.method)&&req.get('origin')){const allowed=new Set([`http://${req.get('host')}`,`https://${req.get('host')}`,process.env.PUBLIC_ORIGIN].filter(Boolean));if(!allowed.has(req.get('origin')))return res.status(403).json({error:'Cross-origin request blocked'});}next()});
 app.use(express.json({limit:'1mb'}));
-app.use(session({name:'gw.sid',...(testMode?{}:{store:new RedisStore({client:redis,prefix:'gw:sess:'})}),secret:process.env.SESSION_SECRET||'local-development-secret-change-before-launch-32chars',resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:8*60*60*1000}}));
+app.use(session({name:'gw.sid',...(testMode?{}:{store:new RedisStore({client:redis,prefix:'gw:sess:'})}),secret:sessionSecret,resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:8*60*60*1000}}));
 const rlStore=prefix=>new RateLimitRedisStore({sendCommand:(...args)=>redis.sendCommand(args),prefix});
 const limiter=rateLimit({...(testMode?{}:{store:rlStore('gw:rl:api:')}),windowMs:60_000,limit:120,standardHeaders:'draft-7',legacyHeaders:false});
 app.use('/api/',limiter);
