@@ -17,7 +17,7 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 
 const app=express(); const port=Number(process.env.PORT||3000);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const testMode=process.env.DRAFT_DRIVE_TEST_MODE==='1';
+const testMode=process.env.DRAFT_DRIVE_TEST_MODE==='1'||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='draft-drive-public-test');
 const sessionSecret=process.env.SESSION_SECRET||(testMode?'draft-drive-preview-only-session-secret-8f2d6a4c9b1e7f3a5d0c8b2e6a1f4d7c':'');
 if(!sessionSecret || sessionSecret.length<32) throw new Error('SESSION_SECRET must be at least 32 characters');
 if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
