@@ -714,5 +714,75 @@ h('div',{c:'w ck'},[['f','مميز'],['b','الأكثر مبيعًا'],['n','ج�
   new MutationObserver(()=>{const c=document.querySelector('.live-space-canvas');if(c&&!c.dataset.ready)initGalaxy()}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+
+<style id="dd-holiday-intro-style">
+#dd-holiday-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#173c30 0%,#071b18 48%,#030807 100%);color:#fff;opacity:1;visibility:visible;transition:opacity .9s ease,visibility .9s ease}
+#dd-holiday-intro.dd-leave{opacity:0;visibility:hidden;pointer-events:none}
+#dd-holiday-intro:before{content:"";position:absolute;inset:0;opacity:.25;background:linear-gradient(120deg,transparent 35%,#d8b65b22 50%,transparent 65%);transform:translateX(-100%);animation:dd-sheen 4s ease-in-out infinite}
+@keyframes dd-sheen{to{transform:translateX(100%)}}
+.dd-snow{position:absolute;inset:-12vh 0 0;pointer-events:none;overflow:hidden}
+.dd-flake{position:absolute;top:-8vh;left:var(--x);font-size:var(--size);color:#fff;opacity:var(--alpha);text-shadow:0 0 12px #fff;animation:dd-fall var(--duration) linear var(--delay) infinite}
+@keyframes dd-fall{to{transform:translate3d(var(--drift),120vh,0) rotate(360deg)}}
+.dd-holiday-card{position:relative;z-index:2;width:min(760px,90vw);padding:clamp(30px,6vw,72px) 22px;text-align:center;border:1px solid #d8b65b77;border-radius:26px;background:linear-gradient(145deg,#07110ee8,#101b16d9);box-shadow:0 30px 100px #0009,0 0 70px #d8b65b18;backdrop-filter:blur(14px);animation:dd-card-in 1.1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes dd-card-in{from{opacity:0;transform:translateY(28px) scale(.96)}to{opacity:1;transform:none}}
+.dd-garland{font-size:clamp(22px,4vw,34px);letter-spacing:9px;color:#e2c477;text-shadow:0 0 20px #d8b65b88;margin-bottom:22px}
+.dd-eyebrow{font-size:11px;letter-spacing:5px;text-transform:uppercase;color:#e2c477;margin-bottom:14px}
+.dd-holiday-card h2{font-family:'Space Grotesk',Cairo,sans-serif;font-size:clamp(36px,8vw,76px);line-height:1.02;letter-spacing:-.05em;margin:0 0 16px;color:#f8f4e8}
+.dd-holiday-card h2 span{display:block;color:#d8b65b}
+.dd-holiday-card p{color:#c7d0c9;font-size:clamp(13px,2vw,16px);line-height:1.8;margin:0 auto 28px;max-width:510px}
+.dd-enter{border:1px solid #e5cb7b;border-radius:4px;padding:14px 24px;background:linear-gradient(135deg,#f0d88e,#b98a35);color:#10130d;font-weight:700;letter-spacing:2px;font-size:11px;cursor:pointer;box-shadow:0 8px 30px #d8b65b33;transition:transform .25s,box-shadow .25s}
+.dd-enter:hover{transform:translateY(-3px);box-shadow:0 14px 38px #d8b65b55}
+.dd-skip{position:absolute;z-index:3;top:22px;right:24px;border:1px solid #ffffff55;background:#07110e88;color:#eee;border-radius:99px;padding:9px 15px;font:12px 'Space Grotesk',sans-serif;cursor:pointer}
+.dd-spark{position:absolute;width:5px;height:5px;border-radius:50%;background:#f5d98c;box-shadow:0 0 18px 5px #d8b65b77;animation:dd-twinkle 2s ease-in-out infinite alternate}
+@keyframes dd-twinkle{to{opacity:.2;transform:scale(.5)}}
+.dd-bottom{margin-top:24px;color:#9ca99f;font-size:10px;letter-spacing:3px}
+@media(max-width:600px){.dd-holiday-card{border-radius:18px}.dd-skip{top:14px;right:14px}.dd-garland{letter-spacing:5px}}
+@media(prefers-reduced-motion:reduce){#dd-holiday-intro *{animation:none!important;transition:none!important}}
+</style>
+<div id="dd-holiday-intro" aria-label="DRAFT & DRIVE holiday welcome">
+  <button class="dd-skip" type="button" id="dd-holiday-skip">SKIP INTRO</button>
+  <div class="dd-snow" id="dd-holiday-snow" aria-hidden="true"></div>
+  <div class="dd-spark" style="top:18%;left:18%"></div><div class="dd-spark" style="top:72%;left:82%;animation-delay:.8s"></div><div class="dd-spark" style="top:25%;left:78%;animation-delay:1.2s"></div>
+  <section class="dd-holiday-card">
+    <div class="dd-garland" aria-hidden="true">✦ ❄ ✧ ❄ ✦</div>
+    <div class="dd-eyebrow">A season of journeys</div>
+    <h2>Merry Christmas <span>& Happy New Year</span></h2>
+    <p>Warm wishes, bright roads and unforgettable journeys. Celebrate the season with DRAFT & DRIVE.</p>
+    <button class="dd-enter" type="button" id="dd-holiday-enter">ENTER DRAFT & DRIVE&nbsp; →</button>
+    <div class="dd-bottom">DRIVE INTO THE MAGIC</div>
+  </section>
+</div>
+<script id="dd-holiday-intro-script">
+(()=>{
+  const intro=document.getElementById('dd-holiday-intro');
+  if(!intro)return;
+  const snow=document.getElementById('dd-holiday-snow');
+  const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(snow&&!reduced){
+    const count=window.innerWidth<600?28:52;
+    for(let i=0;i<count;i++){
+      const flake=document.createElement('span');
+      flake.className='dd-flake';flake.textContent=i%7===0?'✧':'❄';
+      flake.style.setProperty('--x',(Math.random()*100)+'%');
+      flake.style.setProperty('--size',(8+Math.random()*13)+'px');
+      flake.style.setProperty('--alpha',(0.25+Math.random()*.65).toFixed(2));
+      flake.style.setProperty('--duration',(8+Math.random()*12)+'s');
+      flake.style.setProperty('--delay',(-Math.random()*18)+'s');
+      flake.style.setProperty('--drift',(-55+Math.random()*110)+'px');
+      snow.appendChild(flake);
+    }
+  }
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;intro.classList.add('dd-leave');
+    window.setTimeout(()=>intro.remove(),1000);
+  };
+  document.getElementById('dd-holiday-enter')?.addEventListener('click',close);
+  document.getElementById('dd-holiday-skip')?.addEventListener('click',close);
+  window.setTimeout(close,8500);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')close()},{once:true});
+})();
+</script>
+
 </body>
 </html>
