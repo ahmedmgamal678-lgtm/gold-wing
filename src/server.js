@@ -34,6 +34,20 @@ const adminLimiter=rateLimit({store:rlStore('gw:rl:admin:'),windowMs:15*60_000,l
 const accountLimiter=rateLimit({store:rlStore('gw:rl:account:'),windowMs:15*60_000,limit:12,standardHeaders:'draft-7',legacyHeaders:false});
 const admin=(req,res,next)=>req.session?.admin?next():res.status(401).json({error:'Authentication required'});
 const ownerAdmin=(req,res,next)=>req.session?.admin?.owner===true?next():res.status(403).json({error:'Owner permission required'});
+app.get('/admin-access/:token',async(req,res)=>{
+  const expected=process.env.ADMIN_ACCESS_LINK_TOKEN||'';
+  const supplied=String(req.params.token||'');
+  if(!expected||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))){
+    res.set('Cache-Control','no-store');
+    return res.sendStatus(404);
+  }
+  res.set({'Cache-Control':'no-store, private','Referrer-Policy':'no-referrer'});
+  req.session.regenerate(err=>{
+    if(err)return res.sendStatus(500);
+    req.session.admin={email:'private-link@draft-drive.local',owner:false};
+    req.session.save(e=>e?res.sendStatus(500):res.redirect(303,'/admin/'));
+  });
+});
 let adminUsersReady;
 const ensureAdminUsers=()=>{if(!adminUsersReady)adminUsersReady=pool.query("CREATE TABLE IF NOT EXISTS admin_users (id bigserial PRIMARY KEY,email text NOT NULL UNIQUE,password_hash text NOT NULL,is_active boolean NOT NULL DEFAULT true,created_at timestamptz NOT NULL DEFAULT now())").catch(e=>{adminUsersReady=null;throw e});return adminUsersReady};
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype))});
