@@ -542,7 +542,7 @@ function vCheckout(){
    locationData=null;checkoutLocationCache=null;
    const reason=err&&err.code===1?'المتصفح رفض مشاركة الموقع. راجع إذن الموقع لهذا الموقع.':err&&err.code===2?'تعذر على الجهاز تحديد موقعك حاليًا. تأكد من تشغيل خدمات الموقع في Windows واتصال الإنترنت.':err&&err.code===3?'استغرق تحديد الموقع وقتًا طويلًا. اضغط إعادة تحديد موقعي وحاول مرة أخرى.':'تعذر تحديد الموقع حاليًا. تحقق من إعدادات الموقع وحاول مرة أخرى.';
    locationNote.textContent=reason;
-  },{enableHighAccuracy:false,timeout:10000,maximumAge:600000});
+  },{enableHighAccuracy:false,timeout:25000,maximumAge:900000});
  };
  if(!locationData)locate();
  return h('section',{c:'sec page'},sh('Checkout','ORDER DETAILS'),
