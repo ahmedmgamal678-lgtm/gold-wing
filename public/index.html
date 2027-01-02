@@ -552,7 +552,7 @@ function vCheckout(){
    h('div',{c:'box'},cart.map(c=>{const p=P(c.id);return h('div',{c:'r'},h('span',{},p.name+' × '+c.q),h('span',{},m(pp(p)*c.q)))}),cp?h('div',{c:'r'},h('span',{},'Discount'),h('span',{},'−'+m(disc()))):'',h('div',{c:'r t'},h('span',{},'Total'),h('span',{},m(sub()-disc()))),
     h('button',{c:'btn f',style:'width:100%;margin:16px 0 0',onclick:async()=>{
      const customerName=name.value.trim(),customerEmail=email.value.trim();
-     if(customerName.length<2||!/^\\S+@\\S+\\.\\S+$/.test(customerEmail)){toast('اكتب الاسم والبريد الإلكتروني بشكل صحيح');return}
+     if(customerName.length<2||!/^\S+@\S+\.\S+$/.test(customerEmail)){toast('اكتب الاسم والبريد الإلكتروني بشكل صحيح');return}
      if(!locationData){const address=manualLocation.value.trim();if(address.length>=5)locationData={manualAddress:address};else{toast('حدد موقعك تلقائيًا أو اكتب عنوانك يدويًا');return}}
      if(!S.wa){toast('رقم واتساب المتجر غير مضبوط من لوحة الإدارة');return}
      const waTab=window.open('about:blank','_blank');
