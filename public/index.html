@@ -533,7 +533,11 @@ function vCheckout(){
   navigator.geolocation.getCurrentPosition(pos=>{
    locationData={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:Math.round(pos.coords.accuracy||0)};
    locationNote.textContent='تم تحديد موقعك تلقائيًا.';
-  },()=>{locationData=null;locationNote.textContent='تعذر تحديد الموقع. اسمح للموقع باستخدام Location ثم أعد المحاولة.'},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+  },err=>{
+   locationData=null;
+   const reason=err&&err.code===1?'المتصفح رفض مشاركة الموقع. راجع إذن الموقع لهذا الموقع.':err&&err.code===2?'تعذر على الجهاز تحديد موقعك حاليًا. تأكد من تشغيل خدمات الموقع في Windows واتصال الإنترنت.':err&&err.code===3?'استغرق تحديد الموقع وقتًا طويلًا. اضغط إعادة تحديد موقعي وحاول مرة أخرى.':'تعذر تحديد الموقع حاليًا. تحقق من إعدادات الموقع وحاول مرة أخرى.';
+   locationNote.textContent=reason;
+  },{enableHighAccuracy:false,timeout:30000,maximumAge:300000});
  };
  locate();
  return h('section',{c:'sec page'},sh('Checkout','ORDER DETAILS'),
