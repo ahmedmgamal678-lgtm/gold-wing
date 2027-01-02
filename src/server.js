@@ -77,5 +77,19 @@ app.get('/api/admin/orders',admin,async(req,res)=>{const r=await pool.query('SEL
 app.patch('/api/admin/orders/:id',admin,async(req,res)=>{const transitions={new:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['shipped','cancelled'],shipped:['completed'],completed:[],cancelled:[]};const next=req.body?.status;if(!Object.hasOwn(transitions,next))return res.status(400).json({error:'Invalid status'});const cx=await pool.connect();try{await cx.query('BEGIN');const old=await cx.query('SELECT public_id,status,items FROM orders WHERE public_id=$1 FOR UPDATE',[req.params.id]);if(!old.rowCount){await cx.query('ROLLBACK');return res.status(404).json({error:'Order not found'})}const previous=old.rows[0];if(previous.status!==next&&!transitions[previous.status]?.includes(next)){await cx.query('ROLLBACK');return res.status(409).json({error:'This order status transition is not allowed'})}if(previous.status!==next&&next==='cancelled'){for(const item of previous.items||[])await cx.query('UPDATE products SET stock=stock+$1,updated_at=now() WHERE id=$2',[Math.max(0,Math.floor(Number(item.q)||0)),String(item.id)])}const updated=await cx.query('UPDATE orders SET status=$1 WHERE public_id=$2 RETURNING public_id,status',[next,req.params.id]);await cx.query('COMMIT');await invalidate();res.json(updated.rows[0])}catch(e){await cx.query('ROLLBACK');console.error(e);res.status(500).json({error:'Could not update order'})}finally{cx.release()}});
 app.use((err,req,res,next)=>{console.error('Request failed:',err?.message||err);if(res.headersSent)return next(err);const status=err?.code==='LIMIT_FILE_SIZE'?413:err?.name==='MulterError'?400:(Number(err?.status)||500);res.status(status>=400&&status<600?status:500).json({error:status===413?'Request payload too large':status===400?'Invalid upload or request':status===500?'Internal server error':err.message||'Request failed'})});
 app.get('/uploads/:id',async(req,res)=>{if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id))return res.sendStatus(404);await ensureUploadedAssets();const result=await pool.query('SELECT mime_type,data FROM uploaded_assets WHERE id=$1',[req.params.id]);if(!result.rowCount)return res.sendStatus(404);res.set({'Content-Type':result.rows[0].mime_type,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'}).end(result.rows[0].data)});
-app.use(express.static(path.join(ROOT,'public'),{maxAge:process.env.NODE_ENV==='production'?'1h':0,etag:true}));
+app.use(express.static(path.join(ROOT,'public'),{
+  maxAge:process.env.NODE_ENV==='production'?'1d':0,
+  etag:true,
+  setHeaders(res,filePath){
+    if(path.basename(filePath)==='index.html'){
+      res.setHeader('Cache-Control',process.env.NODE_ENV==='production'
+        ?'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
+        :'no-store');
+      return;
+    }
+    if(process.env.NODE_ENV==='production'){
+      res.setHeader('Cache-Control','public, max-age=86400, stale-while-revalidate=604800');
+    }
+  }
+}));
 app.listen(port,()=>console.log(`GOLD WING listening on ${port}`));
