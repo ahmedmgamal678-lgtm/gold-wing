@@ -526,6 +526,7 @@ function vCheckout(){
  if(!cart.length)return vCart();
  const name=h('input',{placeholder:'Your full name',autocomplete:'name',required:true});
  const email=h('input',{placeholder:'Your email address',type:'email',autocomplete:'email',required:true});
+ const manualLocation=h('input',{placeholder:'اكتب عنوانك أو المنطقة والشارع يدويًا',autocomplete:'street-address'});
  let locationData=checkoutLocationCache;
  const locationNote=h('p',{c:'note'},locationData?'تم تحديد موقعك تلقائيًا.':'جارٍ تحديد موقعك تلقائيًا...');
  const locate=()=>{
@@ -547,17 +548,17 @@ function vCheckout(){
  if(!locationData)locate();
  return h('section',{c:'sec page'},sh('Checkout','ORDER DETAILS'),
   h('div',{c:'two'},
-   h('div',{c:'frm box'},h('label',{c:'fl'},'الاسم',name),h('label',{c:'fl'},'البريد الإلكتروني',email),locationNote,h('button',{c:'xs',type:'button',onclick:locate},'إعادة تحديد موقعي'),h('p',{c:'note'},'بعد حفظ الطلب سيتم فتح واتساب لإرسال تفاصيله.')),
+   h('div',{c:'frm box'},h('label',{c:'fl'},'الاسم',name),h('label',{c:'fl'},'البريد الإلكتروني',email),locationNote,h('button',{c:'xs',type:'button',onclick:locate},'إعادة تحديد موقعي'),h('p',{c:'note'},'أو أدخل موقعك يدويًا:'),h('label',{c:'fl'},'العنوان أو المنطقة',manualLocation),h('button',{c:'xs',type:'button',onclick:()=>{const address=manualLocation.value.trim();if(address.length<5){locationNote.textContent='اكتب عنوانًا أو منطقة بشكل أوضح.';return}locationData={manualAddress:address};checkoutLocationCache=null;locationNote.textContent='تم استخدام الموقع الذي أدخلته يدويًا.'}},'استخدام العنوان اليدوي'),h('p',{c:'note'},'بعد حفظ الطلب سيتم فتح واتساب لإرسال تفاصيله.')),
    h('div',{c:'box'},cart.map(c=>{const p=P(c.id);return h('div',{c:'r'},h('span',{},p.name+' × '+c.q),h('span',{},m(pp(p)*c.q)))}),cp?h('div',{c:'r'},h('span',{},'Discount'),h('span',{},'−'+m(disc()))):'',h('div',{c:'r t'},h('span',{},'Total'),h('span',{},m(sub()-disc()))),
     h('button',{c:'btn f',style:'width:100%;margin:16px 0 0',onclick:async()=>{
      const customerName=name.value.trim(),customerEmail=email.value.trim();
      if(customerName.length<2||!/^\\S+@\\S+\\.\\S+$/.test(customerEmail)){toast('اكتب الاسم والبريد الإلكتروني بشكل صحيح');return}
-     if(!locationData){toast('اسمح بتحديد موقعك ثم اضغط إعادة تحديد موقعي');return}
+     if(!locationData){const address=manualLocation.value.trim();if(address.length>=5)locationData={manualAddress:address};else{toast('حدد موقعك تلقائيًا أو اكتب عنوانك يدويًا');return}}
      if(!S.wa){toast('رقم واتساب المتجر غير مضبوط من لوحة الإدارة');return}
      const waTab=window.open('about:blank','_blank');
      try{
       const order=await api('/api/orders',{method:'POST',body:JSON.stringify({name:customerName,email:customerEmail,location:locationData,couponCode:cp?S.coupon.code:'',items:cart.map(c=>({id:c.id,q:c.q}))})});
-      const mapUrl='https://maps.google.com/?q='+locationData.lat+','+locationData.lon;
+      const mapUrl=locationData.manualAddress?'https://maps.google.com/?q='+encodeURIComponent(locationData.manualAddress):'https://maps.google.com/?q='+locationData.lat+','+locationData.lon;
       const message='طلب جديد من Draft & Drive\\nرقم الطلب: '+order.orderId+'\\nالاسم: '+customerName+'\\nالإيميل: '+customerEmail+'\\nالموقع: '+mapUrl+'\\n\\n'+cart.map(c=>{const p=P(c.id);return p.name+' × '+c.q+' — '+m(pp(p)*c.q)}).join('\\n')+'\\n\\nالإجمالي: '+m(order.total)+'\\nطريقة الدفع: عند الاستلام';
       if(waTab)waTab.location.href=wa(message);else open(wa(message));
       const invoice=h('section',{c:'sec page',id:'order-invoice'},sh('Order Invoice','ORDER CONFIRMATION'),
