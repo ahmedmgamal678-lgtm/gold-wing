@@ -539,7 +539,7 @@ function vCheckout(){
  return h('section',{c:'sec page'},sh('Checkout','ORDER DETAILS'),
   h('div',{c:'two'},
    h('div',{c:'frm box'},h('label',{c:'fl'},'الاسم',name),h('label',{c:'fl'},'البريد الإلكتروني',email),locationNote,h('button',{c:'xs',type:'button',onclick:locate},'إعادة تحديد موقعي'),h('p',{c:'note'},'بعد حفظ الطلب سيتم فتح واتساب لإرسال تفاصيله.')),
-   h('div',{c:'box'},cart.map(c=>{const p=P(c.id);return h('div',{c:'r'},h('span',{},p.name+' × '+c.q),h('span',{},m(pp(p)*c.q)))}),cp?h('div',{c:'r'},h('span',{},'Discount'),h('span',{},'−'+m(disc()))):'',h('div',{c:'r t'},h('span',{},'Total'),h('span',{},m(sub()-disc())),
+   h('div',{c:'box'},cart.map(c=>{const p=P(c.id);return h('div',{c:'r'},h('span',{},p.name+' × '+c.q),h('span',{},m(pp(p)*c.q)))}),cp?h('div',{c:'r'},h('span',{},'Discount'),h('span',{},'−'+m(disc()))):'',h('div',{c:'r t'},h('span',{},'Total'),h('span',{},m(sub()-disc()))),
     h('button',{c:'btn f',style:'width:100%;margin:16px 0 0',onclick:async()=>{
      const customerName=name.value.trim(),customerEmail=email.value.trim();
      if(customerName.length<2||!/^\\S+@\\S+\\.\\S+$/.test(customerEmail)){toast('اكتب الاسم والبريد الإلكتروني بشكل صحيح');return}
