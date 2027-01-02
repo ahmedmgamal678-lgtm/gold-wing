@@ -521,25 +521,30 @@ function vContact(){const n=h('input',{placeholder:'Your name'}),t=h('textarea',
 function vCart(){const L=cart.map(c=>{const p=P(c.id);return h('div',{c:'ci'},h('div',{c:'t'},pimg(p)),h('div',{c:'n'},h('a',{href:'#product-'+p.id},p.name),h('div',{c:'stk'},m(pp(p)))),h('button',{onclick:()=>{c.q--;if(c.q<1)cart.splice(cart.indexOf(c),1);sv();upd();draw()}},'−'),h('b',{},c.q),h('button',{onclick:()=>{if(c.q<p.stock){c.q++;sv();upd();draw()}else toast('Only '+p.stock+' in stock')}},'+'),h('b',{style:'min-width:70px;text-align:end'},m(pp(p)*c.q)))});
 const code=h('input',{placeholder:'Discount code'});
 return h('section',{c:'sec page'},sh('Shopping Cart','CART'),cart.length?h('div',{c:'two'},h('div',{},L),h('div',{c:'box'},h('div',{c:'r'},h('span',{},'Subtotal'),h('span',{},m(sub()))),cp?h('div',{c:'r'},h('span',{},'Discount'),h('span',{},'−'+m(disc()))):'',h('div',{c:'r t'},h('span',{},'Total'),h('span',{},m(sub()-disc()))),h('div',{style:'display:flex;gap:8px;margin-top:14px'},code,h('button',{c:'btn',style:'margin:0',onclick:()=>{if(code.value.trim().toUpperCase()===S.coupon.code.toUpperCase()){cp=true;draw();toast('Code applied')}else toast('Invalid code')}},'APPLY')),h('a',{c:'btn f',href:'#checkout',style:'display:block;text-align:center;margin:16px 0 0'},'CHECKOUT'))):h('div',{},h('p',{c:'sub'},'Your cart is empty.'),h('a',{c:'btn f',href:'#shop'},'START SHOPPING')))}
+let checkoutLocationCache=null,checkoutLocationPending=false;
 function vCheckout(){
  if(!cart.length)return vCart();
  const name=h('input',{placeholder:'Your full name',autocomplete:'name',required:true});
  const email=h('input',{placeholder:'Your email address',type:'email',autocomplete:'email',required:true});
- let locationData=null;
- const locationNote=h('p',{c:'note'},'جارٍ تحديد موقعك تلقائيًا...');
+ let locationData=checkoutLocationCache;
+ const locationNote=h('p',{c:'note'},locationData?'تم تحديد موقعك تلقائيًا.':'جارٍ تحديد موقعك تلقائيًا...');
  const locate=()=>{
   if(!navigator.geolocation){locationNote.textContent='المتصفح لا يدعم تحديد الموقع.';return}
-  locationNote.textContent='جارٍ تحديد موقعك تلقائيًا...';
+  if(checkoutLocationPending){locationNote.textContent='جارٍ تحديد موقعك...';return}
+  locationNote.textContent='جارٍ تحديد موقعك...';
+  checkoutLocationPending=true;
   navigator.geolocation.getCurrentPosition(pos=>{
-   locationData={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:Math.round(pos.coords.accuracy||0)};
+   checkoutLocationPending=false;
+   locationData=checkoutLocationCache={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:Math.round(pos.coords.accuracy||0)};
    locationNote.textContent='تم تحديد موقعك تلقائيًا.';
   },err=>{
-   locationData=null;
+   checkoutLocationPending=false;
+   locationData=null;checkoutLocationCache=null;
    const reason=err&&err.code===1?'المتصفح رفض مشاركة الموقع. راجع إذن الموقع لهذا الموقع.':err&&err.code===2?'تعذر على الجهاز تحديد موقعك حاليًا. تأكد من تشغيل خدمات الموقع في Windows واتصال الإنترنت.':err&&err.code===3?'استغرق تحديد الموقع وقتًا طويلًا. اضغط إعادة تحديد موقعي وحاول مرة أخرى.':'تعذر تحديد الموقع حاليًا. تحقق من إعدادات الموقع وحاول مرة أخرى.';
    locationNote.textContent=reason;
-  },{enableHighAccuracy:false,timeout:30000,maximumAge:300000});
+  },{enableHighAccuracy:false,timeout:10000,maximumAge:600000});
  };
- locate();
+ if(!locationData)locate();
  return h('section',{c:'sec page'},sh('Checkout','ORDER DETAILS'),
   h('div',{c:'two'},
    h('div',{c:'frm box'},h('label',{c:'fl'},'الاسم',name),h('label',{c:'fl'},'البريد الإلكتروني',email),locationNote,h('button',{c:'xs',type:'button',onclick:locate},'إعادة تحديد موقعي'),h('p',{c:'note'},'بعد حفظ الطلب سيتم فتح واتساب لإرسال تفاصيله.')),
